@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lebenslauf-Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Great+Vibes&family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+/* =========================================================================
+   THEME-TOKENS DES EDITORS (hell + dunkel)
+   ========================================================================= */
+:root{
+  --accent:#B0653D;
+  --bg:#23211E; --panel:#2C2A26; --field:#36332E; --line:#45413a;
+  --text:#EDE8E0; --muted:#9c958a; --shadow:0 14px 50px rgba(0,0,0,.45);
+  --r:12px;
+}
+body.light{
+  --bg:#F2EFEA; --panel:#FFFFFF; --field:#F4F1EC; --line:#E2DDD4;
+  --text:#2B2A28; --muted:#8C857C; --shadow:0 14px 50px rgba(0,0,0,.18);
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{font-family:'Inter',-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;transition:background .25s,color .25s;}
+button{font-family:inherit;}
+.icon{width:16px;height:16px;display:inline-block;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}
+
+/* ---------- App-Raster ---------- */
+.app{display:grid;grid-template-columns:minmax(380px,460px) 1fr;min-height:100vh;}
+.editor{background:var(--bg);padding:18px 20px 90px;overflow-y:auto;height:100vh;}
+.preview-wrap{background:rgba(0,0,0,.18);border-left:1px solid var(--line);height:100vh;overflow-y:auto;position:relative;}
+body.light .preview-wrap{background:#E7E2DA;}
+.mobile-tabs{display:none;}
+
+@media (max-width:900px){
+  .app{grid-template-columns:1fr;}
+  .editor,.preview-wrap{height:auto;}
+  .editor{display:none;} .preview-wrap{display:none;}
+  body[data-tab="edit"] .editor{display:block;}
+  body[data-tab="view"] .preview-wrap{display:block;}
+  .mobile-tabs{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--panel);
+    border-top:1px solid var(--line);}
+  .mobile-tabs button{flex:1;background:none;border:none;color:var(--muted);padding:14px;font-size:14px;font-weight:600;cursor:pointer;}
+  .mobile-tabs button.on{color:var(--accent);}
+  .editor{padding-bottom:80px;}
+}
+
+/* ---------- Kopfzeile des Editors ---------- */
+.ed-top{display:flex;align-items:center;gap:10px;margin:2px 0 14px;}
+.brand{font-family:'Cormorant Garamond',serif;font-size:25px;font-weight:600;letter-spacing:.5px;}
+.brand b{color:var(--accent);}
+.ed-top .sp{flex:1;}
+.iconbtn{background:var(--field);border:1px solid var(--line);color:var(--text);border-radius:9px;width:34px;height:34px;display:grid;place-items:center;cursor:pointer;transition:.15s;}
+.iconbtn:hover{border-color:var(--accent);color:var(--accent);}
+.iconbtn:disabled{opacity:.4;cursor:default;}
+.saved{font-size:11.5px;color:var(--muted);min-width:74px;text-align:right;}
+.saved b{color:#6FBF73;}
+
+/* ---------- Fortschritt ---------- */
+.progress{display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap;}
+.progress .dot{font-size:10.5px;color:var(--muted);background:var(--field);border:1px solid var(--line);border-radius:20px;padding:4px 10px;display:flex;align-items:center;gap:5px;}
+.progress .dot.done{color:var(--accent);border-color:var(--accent);}
+.progress .dot .tick{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.4;}
+.progress .dot.done .tick{opacity:1;}
+
+/* ---------- Onboarding-Banner ---------- */
+.onb{background:linear-gradient(135deg,rgba(176,101,61,.16),rgba(176,101,61,.05));border:1px solid var(--accent);
+  border-radius:var(--r);padding:14px 15px;margin-bottom:14px;}
+.onb h3{margin:0 0 4px;font-size:14.5px;}
+.onb p{margin:0 0 11px;font-size:12.5px;color:var(--muted);line-height:1.5;}
+.onb .row{display:flex;gap:9px;}
+.onb button{flex:1;border-radius:9px;padding:9px;font-size:12.5px;font-weight:600;cursor:pointer;border:1px solid var(--line);}
+.onb .pri{background:var(--accent);color:#fff;border-color:var(--accent);}
+.onb .gho{background:transparent;color:var(--text);}
+
+/* ---------- Gruppen / Felder ---------- */
+.group{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px;overflow:hidden;}
+.group>summary{cursor:pointer;list-style:none;padding:13px 15px;font-weight:600;font-size:13.5px;display:flex;align-items:center;gap:9px;user-select:none;}
+.group>summary::-webkit-details-marker{display:none;}
+.group>summary .chev{margin-left:auto;color:var(--muted);transition:transform .2s;}
+.group[open]>summary .chev{transform:rotate(90deg);}
+.group .body{padding:2px 15px 15px;}
+label.fld{display:block;margin:11px 0 0;}
+label.fld>span{display:block;font-size:11.5px;color:var(--muted);margin-bottom:5px;}
+input[type=text],input[type=email],input[type=tel],input[type=password],textarea,select{
+  width:100%;background:var(--field);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px 11px;font-family:inherit;font-size:13px;outline:none;transition:border-color .15s;}
+input:focus,textarea:focus,select:focus{border-color:var(--accent);}
+textarea{resize:vertical;min-height:66px;line-height:1.45;}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.hint{font-size:11px;color:var(--muted);margin-top:6px;font-style:italic;line-height:1.45;}
+
+.item{border:1px solid var(--line);border-radius:10px;padding:12px 12px 12px;margin-top:12px;background:rgba(0,0,0,.10);position:relative;}
+body.light .item{background:rgba(0,0,0,.03);}
+.item .ihead{display:flex;align-items:center;gap:6px;margin:-2px -2px 4px;}
+.item .ihead .grip{cursor:grab;color:var(--muted);}
+.item .ihead .sp{flex:1;}
+.item .mini{background:transparent;border:none;color:var(--muted);cursor:pointer;padding:4px 6px;border-radius:6px;font-size:11.5px;display:flex;align-items:center;gap:4px;}
+.item .mini:hover{color:var(--accent);background:rgba(176,101,61,.12);}
+.item .mini.danger:hover{color:#e8987a;}
+
+.btn{cursor:pointer;border:none;border-radius:8px;font-weight:500;transition:all .15s;}
+.add{width:100%;margin-top:12px;background:transparent;border:1px dashed var(--line);color:var(--muted);padding:9px;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:6px;}
+.add:hover{border-color:var(--accent);color:var(--accent);}
+
+/* ---------- Foto-Editor ---------- */
+.no-photo{text-align:center;padding:16px;border:1px dashed var(--line);border-radius:10px;}
+.file-btn{background:var(--field);color:var(--text);border:1px solid var(--line);padding:9px 14px;font-size:12.5px;}
+.file-btn:hover{border-color:var(--accent);}
+.link-btn{background:transparent;color:var(--muted);font-size:11.5px;padding:4px;text-decoration:underline;cursor:pointer;border:none;}
+.crop-stage{display:flex;justify-content:center;padding:6px 0 10px;}
+.crop-frame{position:relative;overflow:hidden;background:#ece4d8;border:3px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.4);cursor:grab;touch-action:none;}
+.crop-frame:active{cursor:grabbing;}
+.crop-frame img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;}
+.crop-frame .grid-ov{position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(255,255,255,.25) 1px,transparent 1px) 0 33.33%/100% 33.34%,linear-gradient(90deg,rgba(255,255,255,.25) 1px,transparent 1px) 33.33% 0/33.34% 100%;opacity:.5;}
+.shape-pick{display:flex;gap:7px;margin-top:6px;}
+.shape-pick button,.seg button{flex:1;background:var(--field);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:8px;font-size:11.5px;cursor:pointer;}
+.shape-pick button.on,.seg button.on{border-color:var(--accent);color:var(--accent);background:rgba(176,101,61,.10);}
+.zoom-row{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--muted);margin-top:8px;}
+.zoom-row input[type=range]{flex:1;accent-color:var(--accent);}
+.seg{display:flex;gap:7px;flex-wrap:wrap;}
+
+/* ---------- Design-Panel ---------- */
+.swatches{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px;}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer;}
+.sw.on{border-color:var(--text);}
+.tpl-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.tpl-card{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer;text-align:left;color:var(--text);transition:.15s;}
+.tpl-card:hover{border-color:var(--accent);}
+.tpl-card.on{border-color:var(--accent);box-shadow:0 0 0 2px rgba(176,101,61,.25);}
+.tpl-card .tn{font-size:12.5px;font-weight:600;}
+.tpl-card .td{font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.35;}
+.tpl-thumb{height:46px;border-radius:6px;margin-bottom:8px;overflow:hidden;display:flex;}
+
+/* ---------- Toolbar Vorschau ---------- */
+.toolbar{position:sticky;top:0;z-index:5;background:rgba(0,0,0,.30);backdrop-filter:blur(7px);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;gap:9px;align-items:center;flex-wrap:wrap;}
+body.light .toolbar{background:rgba(255,255,255,.55);}
+.lang-switch{display:flex;background:var(--field);border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+.lang-switch button{background:transparent;color:var(--muted);border:none;padding:7px 11px;font-size:12px;cursor:pointer;font-weight:500;}
+.lang-switch button.on{background:var(--accent);color:#fff;}
+.tb-spacer{flex:1;}
+.tb-btn{padding:9px 14px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:7px;border-radius:8px;cursor:pointer;}
+.tb-btn.primary{background:var(--accent);color:#fff;border:none;}
+.tb-btn.primary:hover{filter:brightness(.94);}
+.tb-btn.ghost{background:var(--field);color:var(--text);border:1px solid var(--line);}
+.tb-btn.ghost:hover{border-color:var(--accent);}
+.page-warn{font-size:11.5px;color:#d8a24b;display:none;align-items:center;gap:5px;}
+.page-warn.on{display:inline-flex;}
+
+.stage-pad{padding:24px 16px 80px;display:flex;justify-content:center;}
+.viewport{position:relative;}
+.stage{transform-origin:top left;}
+
+/* =========================================================================
+   DOKUMENT (A4) – gemeinsame Basis
+   ========================================================================= */
+#cv{width:794px;min-height:1123px;background:#fff;color:#2B2A28;box-shadow:var(--shadow);position:relative;}
+#cv .entry{break-inside:avoid;page-break-inside:avoid;}
+.page-guide{position:absolute;left:0;right:0;border-top:1px dashed #C9BBA8;pointer-events:none;z-index:2;}
+.page-guide span{position:absolute;right:6px;top:-9px;font-size:9px;color:#b6a890;background:#fff;padding:0 5px;}
+
+/* ===== Template KLASSISCH (zweispaltig, Sidebar) ===== */
+#cv.tpl-klassisch{font-family:var(--body);}
+#cv.tpl-klassisch .grid{display:grid;}
+#cv.tpl-klassisch .side{background:var(--k-sand);padding:38px 28px 44px;}
+#cv.tpl-klassisch .main{padding:44px 42px 44px 36px;}
+#cv.tpl-klassisch .photo-frame{position:relative;overflow:hidden;margin:0 auto 24px;background:#ece4d8;border:4px solid #fff;box-shadow:0 7px 20px rgba(0,0,0,.12);}
+#cv.tpl-klassisch .photo-frame img{width:100%;height:100%;object-fit:cover;display:block;}
+#cv.tpl-klassisch .nm{font-family:var(--display);font-weight:500;line-height:1;letter-spacing:3px;margin:0 0 14px;}
+#cv.tpl-klassisch .nm .fn{display:block;font-size:46px;color:#2B2A28;}
+#cv.tpl-klassisch .nm .ln{display:block;font-size:46px;color:var(--accent);}
+#cv.tpl-klassisch .role{display:inline-block;background:color-mix(in srgb,var(--accent) 14%,#fff);color:var(--accent);font-size:11.5px;letter-spacing:2.5px;text-transform:uppercase;font-weight:600;padding:8px 15px;border-radius:3px;}
+#cv.tpl-klassisch .sec{margin-top:28px;} #cv.tpl-klassisch .sec:first-child{margin-top:0;}
+#cv.tpl-klassisch .sh{font-size:12px;font-weight:600;letter-spacing:2.5px;text-transform:uppercase;margin:0 0 5px;}
+#cv.tpl-klassisch .main .sh{color:#2B2A28;} #cv.tpl-klassisch .side .sh{color:var(--accent);}
+#cv.tpl-klassisch .rule{height:1px;background:#E4DED5;margin:0 0 12px;border:none;}
+#cv.tpl-klassisch .side .rule{background:#E0D6C8;}
+
+/* ===== Template MODERN (einspaltig, Randtitel) ===== */
+#cv.tpl-modern{font-family:var(--body);padding:60px 64px;}
+#cv.tpl-modern .head{margin-bottom:10px;}
+#cv.tpl-modern .nm{font-family:var(--display);font-size:40px;font-weight:600;letter-spacing:-.5px;color:#1A1A1A;line-height:1.05;}
+#cv.tpl-modern .role{font-size:14px;color:var(--accent);font-weight:600;margin-top:6px;letter-spacing:.3px;}
+#cv.tpl-modern .contact{font-size:11.5px;color:#6B7280;margin-top:8px;display:flex;flex-wrap:wrap;gap:4px 14px;}
+#cv.tpl-modern .topline{height:2px;background:#1A1A1A;margin:18px 0 4px;}
+#cv.tpl-modern .row{display:grid;grid-template-columns:120px 1fr;gap:18px;padding:18px 0;border-bottom:1px solid #EEF0F2;}
+#cv.tpl-modern .row:last-child{border-bottom:none;}
+#cv.tpl-modern .sh{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--accent);padding-top:3px;}
+#cv.tpl-modern .et{font-family:var(--display);font-size:16px;font-weight:600;color:#1A1A1A;}
+#cv.tpl-modern .em{font-size:12px;color:#6B7280;margin:1px 0 7px;}
+#cv.tpl-modern .entry{margin-bottom:15px;}
+
+/* ===== Template KREATIV (Kopfband + Timeline) ===== */
+#cv.tpl-kreativ{font-family:var(--body);}
+#cv.tpl-kreativ .band{background:var(--kr-navy);color:#fff;padding:36px 44px;display:flex;align-items:center;gap:26px;}
+#cv.tpl-kreativ .band .txt{flex:1;}
+#cv.tpl-kreativ .band .nm{font-family:var(--display);font-size:42px;font-weight:600;line-height:1.02;}
+#cv.tpl-kreativ .band .role{font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);margin-top:7px;font-weight:600;}
+#cv.tpl-kreativ .band .contact{font-size:11px;color:rgba(255,255,255,.75);margin-top:10px;display:flex;flex-wrap:wrap;gap:3px 14px;}
+#cv.tpl-kreativ .band .photo-frame{width:104px;height:104px;border-radius:50%;overflow:hidden;border:3px solid rgba(255,255,255,.85);flex-shrink:0;}
+#cv.tpl-kreativ .band .photo-frame img{width:100%;height:100%;object-fit:cover;}
+#cv.tpl-kreativ .body{padding:32px 44px 44px;}
+#cv.tpl-kreativ .sh{font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--kr-navy);margin:26px 0 12px;display:flex;align-items:center;gap:10px;}
+#cv.tpl-kreativ .sh:first-child{margin-top:0;}
+#cv.tpl-kreativ .sh::after{content:"";flex:1;height:2px;background:color-mix(in srgb,var(--accent) 45%,#fff);}
+#cv.tpl-kreativ .tl{position:relative;padding-left:22px;}
+#cv.tpl-kreativ .tl::before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:2px;background:#E7E2DA;}
+#cv.tpl-kreativ .entry{position:relative;margin-bottom:18px;}
+#cv.tpl-kreativ .entry::before{content:"";position:absolute;left:-22px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px #fff;}
+#cv.tpl-kreativ .et{font-family:var(--display);font-size:18px;font-weight:600;color:#222;}
+#cv.tpl-kreativ .em{font-size:12px;color:#7a7468;margin:2px 0 7px;}
+#cv.tpl-kreativ .pills{display:flex;flex-wrap:wrap;gap:7px;}
+#cv.tpl-kreativ .pill{background:#F4F5F7;border-radius:20px;padding:5px 12px;font-size:11.5px;color:#333;}
+
+/* ===== Template ATS (schlicht, einspaltig) ===== */
+#cv.tpl-ats{font-family:Arial,Helvetica,sans-serif;padding:54px 60px;color:#111;}
+#cv.tpl-ats .nm{font-size:24px;font-weight:700;}
+#cv.tpl-ats .role{font-size:13px;color:#222;margin-top:2px;}
+#cv.tpl-ats .contact{font-size:11.5px;color:#333;margin-top:6px;}
+#cv.tpl-ats .sh{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#111;border-bottom:1px solid #999;padding-bottom:3px;margin:20px 0 9px;}
+#cv.tpl-ats .et{font-size:13px;font-weight:700;color:#111;}
+#cv.tpl-ats .em{font-size:11.5px;color:#333;margin:1px 0 5px;}
+#cv.tpl-ats .entry{margin-bottom:12px;}
+#cv.tpl-ats ul{margin:4px 0 0;padding-left:18px;}
+#cv.tpl-ats li{font-size:11.5px;line-height:1.5;margin-bottom:3px;}
+
+/* gemeinsame Klein-Elemente in visuellen Templates */
+.cv-list{list-style:none;margin:0;padding:0;}
+.pers li{display:flex;gap:9px;font-size:12.5px;margin-bottom:10px;line-height:1.4;align-items:flex-start;}
+.pers li .ic{color:var(--accent);flex-shrink:0;width:14px;text-align:center;margin-top:1px;}
+.pers li .lbl{color:#8C857C;}
+.langrow{margin-bottom:12px;font-size:12.5px;}
+.langrow .ln-name{font-weight:500;color:#2B2A28;}
+.langrow .ln-lvl{color:#8C857C;font-size:11px;margin:3px 0 4px;}
+.bar{height:5px;background:#E6DCCE;border-radius:3px;overflow:hidden;}
+.bar i{display:block;height:100%;background:var(--accent);}
+.skillgrp{margin-bottom:13px;}
+.skillgrp .cat{font-size:12.5px;font-weight:600;color:#2B2A28;margin-bottom:5px;}
+.skillgrp ul{list-style:none;margin:0;padding:0;}
+.skillgrp li{font-size:12.5px;color:#4a4843;margin-bottom:5px;padding-left:14px;position:relative;line-height:1.45;}
+.skillgrp li::before{content:"";position:absolute;left:0;top:7px;width:5px;height:5px;border-radius:50%;background:var(--accent);}
+.bullets{list-style:none;margin:0;padding:0;}
+.bullets li{font-size:12.5px;color:#403e39;margin-bottom:6px;padding-left:16px;position:relative;line-height:1.55;}
+.bullets li::before{content:"\2013";position:absolute;left:0;color:var(--accent);font-weight:600;}
+.em .co{color:var(--accent);font-weight:500;}
+.profiletext{font-size:12.5px;line-height:1.65;color:#403e39;margin:0;}
+.cv-foot{margin-top:30px;padding-top:18px;border-top:1px solid #E4DED5;display:flex;justify-content:space-between;align-items:flex-end;break-inside:avoid;}
+.cv-foot .pd{font-size:12px;color:#8C857C;}
+.cv-foot .sig .scr{font-family:'Great Vibes',cursive;font-size:30px;color:#2B2A28;line-height:1;}
+.cv-foot .sig .sl{font-size:10px;color:#8C857C;letter-spacing:1px;text-transform:uppercase;border-top:1px solid #E4DED5;padding-top:5px;margin-top:2px;min-width:150px;text-align:center;}
+
+/* ---------- Modal (Bausteine / Import-Hinweis) ---------- */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:none;align-items:center;justify-content:center;padding:18px;}
+.modal-bg.on{display:flex;}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:14px;max-width:520px;width:100%;max-height:82vh;overflow:auto;padding:18px;}
+.modal h3{margin:0 0 4px;font-size:16px;}
+.modal p{font-size:12.5px;color:var(--muted);margin:0 0 12px;}
+.bb-cat{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px;}
+.bb-cat button{background:var(--field);border:1px solid var(--line);color:var(--muted);border-radius:20px;padding:6px 12px;font-size:12px;cursor:pointer;}
+.bb-cat button.on{border-color:var(--accent);color:var(--accent);}
+.bb-list button{display:block;width:100%;text-align:left;background:var(--field);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:10px 12px;font-size:12.5px;margin-bottom:8px;cursor:pointer;line-height:1.4;}
+.bb-list button:hover{border-color:var(--accent);}
+.modal .close{float:right;background:none;border:none;color:var(--muted);cursor:pointer;}
+
+/* ---------- Druck ---------- */
+@media print{
+  body{background:#fff;}
+  .editor,.toolbar,.mobile-tabs{display:none !important;}
+  .app{display:block;} .preview-wrap{height:auto;overflow:visible;border:none;background:#fff;}
+  .stage-pad{padding:0;display:block;} .viewport{width:auto !important;height:auto !important;}
+  .stage{transform:none !important;} .page-guide{display:none !important;}
+  #cv{box-shadow:none;width:210mm;min-height:297mm;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  @page{size:A4;margin:0;}
+}
+</style>
+</head>
+<body class="" data-tab="edit">
+
+<div class="app">
+  <!-- ===================== EDITOR ===================== -->
+  <div class="editor">
+    <div class="ed-top">
+      <div class="brand">Lebenslauf<b>.</b></div>
+      <div class="sp"></div>
+      <span class="saved" id="saved"></span>
+      <button class="iconbtn" id="undoBtn" title="Rückgängig (Strg+Z)" onclick="undo()"><svg class="icon" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/></svg></button>
+      <button class="iconbtn" id="redoBtn" title="Wiederholen (Strg+Y)" onclick="redo()"><svg class="icon" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h1"/></svg></button>
+      <button class="iconbtn" id="themeBtn" title="Hell/Dunkel" onclick="toggleTheme()"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg></button>
+    </div>
+
+    <div class="progress" id="progress"></div>
+    <div id="onboard"></div>
+
+    <details class="group" open>
+      <summary><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> Foto<span class="chev"><svg class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>
+      <div class="body">
+        <div class="no-photo" id="noPhoto">
+          <button class="btn file-btn" onclick="photoIn.click()">Foto hochladen</button>
+          <div class="hint" style="margin-top:8px">Quer oder hochkant – du schneidest es danach passend zu, ohne Verzerrung.</div>
+        </div>
+        <div id="cropWrap" style="display:none">
+          <div class="crop-stage"><div class="crop-frame" id="cropFrame"><img id="cropImg"><div class="grid-ov"></div></div></div>
+          <div class="shape-pick" id="shapePick">
+            <button data-s="rounded" class="on">Hochkant</button><button data-s="round">Rund</button><button data-s="square">Eckig</button>
+          </div>
+          <div class="zoom-row">Zoom <input type="range" id="zoomR" min="1" max="3" step="0.02" value="1"></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+            <button class="btn file-btn" onclick="photoIn.click()">Anderes Foto</button>
+            <button class="link-btn" onclick="clearPhoto()">entfernen</button>
+          </div>
+          <div class="hint">Im Rahmen ziehen zum Verschieben · Regler zum Zoomen.</div>
+        </div>
+        <input type="file" id="photoIn" accept="image/*" style="display:none">
+      </div>
+    </details>
+
+    <details class="group" open>
+      <summary><svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg> Kopfdaten<span class="chev"><svg class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>
+      <div class="body">
+        <div class="two">
+          <label class="fld"><span>Vorname</span><input type="text" data-b="firstName" placeholder="Lena"></label>
+          <label class="fld"><span>Nachname</span><input type="text" data-b="lastName" placeholder="Hoffmann"></label>
+        </div>
+        <label class="fld"><span>Berufsbezeichnung / aktuelle Position</span><input type="text" data-b="jobTitle" placeholder="Marketing Managerin"></label>
+        <label class="fld"><span>Kurzprofil / Über mich <em>(optional)</em></span><textarea data-b="profile" placeholder="Ein bis zwei Sätze – wird ausgeblendet, wenn leer."></textarea></label>
+        <div class="hint" id="profileHint"></div>
+      </div>
+    </details>
+
+    <details class="group">
+      <summary><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg> Persönliches<span class="chev"><svg class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>
+      <div class="body">
+        <div class="hint">Jedes Feld ist optional und verschwindet automatisch, wenn es leer ist.</div>
+        <div class="two">
+          <label class="fld"><span>Telefon</span><input type="tel" data-b="phone" placeholder="+49 170 1234567"></label>
+          <label class="fld"><span>E-Mail</span><input type="email" data-b="email" placeholder="lena@example.com"></label>
+        </div>
+        <div class="two">
+          <label class="fld"><span>Geburtsdatum</span><input type="text" data-b="birth" placeholder="14.03.1991"></label>
+          <label class="fld"><span>Familienstand</span><input type="text" data-b="marital" placeholder="ledig"></label>
+        </div>
+        <label class="fld"><span>Adresse</span><input type="text" data-b="address" placeholder="Beispielstraße 12, 28195 Bremen"></label>
+      </div>
+    </details>
+
+    <!-- dynamische Sektionen (umsortierbar) -->
+    <div id="sections"></div>
+    <button class="btn add" onclick="addCustomSection()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Eigene Sektion hinzufügen</button>
+
+    <details class="group" style="margin-top:12px">
+      <summary><svg class="icon" viewBox="0 0 24 24"><path d="M3 21l4-1 11-11-3-3L4 17l-1 4z"/></svg> Ort, Datum &amp; Unterschrift<span class="chev"><svg class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>
+      <div class="body">
+        <div class="two">
+          <label class="fld"><span>Ort</span><input type="text" data-b="place" placeholder="Bremen"></label>
+          <label class="fld"><span>Datum</span><input type="text" data-b="date" placeholder="13.06.2026"></label>
+        </div>
+        <label class="fld"><span>Name für Unterschrift</span><input type="text" data-b="sign" placeholder="Lena Hoffmann"></label>
+      </div>
+    </details>
+
+    <!-- Design -->
+    <details class="group" open>
+      <summary><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="9" r="1.4" fill="currentColor"/><circle cx="15" cy="9" r="1.4" fill="currentColor"/><circle cx="9.5" cy="15" r="1.4" fill="currentColor"/></svg> Design<span class="chev"><svg class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>
+      <div class="body">
+        <label class="fld"><span>Vorlage</span></label>
+        <div class="tpl-pick" id="tplPick"></div>
+        <label class="fld"><span>Akzentfarbe</span></label>
+        <div class="swatches" id="swatches"></div>
+        <label class="fld"><span>Schriftpaarung</span>
+          <select id="fontSel">
+            <option value="cormorant">Cormorant + Inter (klassisch)</option>
+            <option value="space">Space Grotesk + Inter (modern)</option>
+            <option value="fraunces">Fraunces + Inter (editorial)</option>
+          </select>
+        </label>
+        <label class="fld"><span>Layout</span></label>
+        <div class="seg" style="margin-top:2px">
+          <button class="seg-btn" data-opt="sidebar" data-val="left">Sidebar links</button>
+          <button class="seg-btn" data-opt="sidebar" data-val="right">Sidebar rechts</button>
+        </div>
+        <div class="seg" style="margin-top:7px">
+          <button class="seg-btn" data-opt="density" data-val="luftig">Luftig</button>
+          <button class="seg-btn" data-opt="density" data-val="kompakt">Kompakt</button>
+        </div>
+        <div class="seg" style="margin-top:7px">
+          <button class="seg-btn" data-opt="showPhoto" data-val="1">Mit Foto</button>
+          <button class="seg-btn" data-opt="showPhoto" data-val="0">Ohne Foto</button>
+          <button class="seg-btn" data-opt="bars" data-val="1">Balken an</button>
+          <button class="seg-btn" data-opt="bars" data-val="0">Balken aus</button>
+        </div>
+      </div>
+    </details>
+
+    <!-- Daten & KI -->
+    <details class="group">
+      <summary><svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12M8 11l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg> Daten &amp; KI<span class="chev"><svg class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>
+      <div class="body">
+        <div class="seg">
+          <button class="btn file-btn" onclick="exportJSON()" style="flex:1">Daten als JSON sichern</button>
+          <button class="btn file-btn" onclick="jsonIn.click()" style="flex:1">JSON laden</button>
+        </div>
+        <input type="file" id="jsonIn" accept="application/json,.json" style="display:none">
+        <label class="fld" style="margin-top:14px"><span>Anthropic API-Key <em>(optional, nur lokal gespeichert – aktiviert den KI-Umformulieren-Button)</em></span>
+          <input type="password" id="apiKey" placeholder="sk-ant-…"></label>
+        <div class="hint">Ohne Key funktioniert die KI nur in der Claude-Vorschau. In der heruntergeladenen Datei brauchst du deinen eigenen Key.</div>
+      </div>
+    </details>
+  </div>
+
+  <!-- ===================== VORSCHAU ===================== -->
+  <div class="preview-wrap">
+    <div class="toolbar">
+      <div class="lang-switch" id="langSwitch">
+        <button data-l="de" class="on">DE</button><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="es">ES</button>
+      </div>
+      <span class="page-warn" id="pageWarn"><svg class="icon" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg> Inhalt geht auf Seite 2</span>
+      <div class="tb-spacer"></div>
+      <button class="tb-btn ghost" onclick="doPrint()">Drucken</button>
+      <button class="tb-btn primary" id="pdfBtn" onclick="doPDF()">PDF herunterladen</button>
+    </div>
+    <div class="stage-pad"><div class="viewport" id="viewport"><div class="stage" id="stage"><div id="cv"></div></div></div></div>
+  </div>
+</div>
+
+<div class="mobile-tabs">
+  <button data-tab="edit" class="on" onclick="setTab('edit')">Bearbeiten</button>
+  <button data-tab="view" onclick="setTab('view')">Vorschau</button>
+</div>
+
+<!-- Bausteine-Modal -->
+<div class="modal-bg" id="bbModal">
+  <div class="modal">
+    <button class="close" onclick="closeBB()"><svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h3>Formulierungs-Bausteine</h3>
+    <p>Wähle ein Berufsfeld und klicke einen Punkt an – er wird zur Station hinzugefügt.</p>
+    <div class="bb-cat" id="bbCat"></div>
+    <div class="bb-list" id="bbList"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   KONFIGURATION
+   ===================================================================== */
+const AI_MODEL = "claude-sonnet-4-6"; // bei eigenem Key ggf. anpassen
+const ACCENTS = ["#B0653D","#2C5E5A","#27314E","#7A5C3E","#6E4B6E","#3E6B4B","#9A3B3B","#1F2937"];
+const FONTS = {
+  cormorant:{display:"'Cormorant Garamond',Georgia,serif",body:"'Inter',sans-serif"},
+  space:{display:"'Space Grotesk',sans-serif",body:"'Inter',sans-serif"},
+  fraunces:{display:"'Fraunces',Georgia,serif",body:"'Inter',sans-serif"}
+};
+const TEMPLATES = [
+  {id:"klassisch",name:"Klassisch-elegant",desc:"Zweispaltig mit Sidebar",accent:"#B0653D",font:"cormorant"},
+  {id:"modern",name:"Modern-minimal",desc:"Einspaltig, Randtitel, viel Luft",accent:"#2C5E5A",font:"space"},
+  {id:"kreativ",name:"Kreativ-Timeline",desc:"Kopfband + Zeitachse",accent:"#C08A2E",font:"fraunces"},
+  {id:"ats",name:"Schlicht-ATS",desc:"Einspaltig, maschinenlesbar",accent:"#1F2937",font:"space"}
+];
+const I18N = {
+  de:{contact:"Kontakt",languages:"Sprachen",skills:"Kenntnisse",experience:"Berufserfahrung",education:"Ausbildung",profile:"Profil",signature:"Unterschrift",born:"geb."},
+  en:{contact:"Contact",languages:"Languages",skills:"Skills",experience:"Experience",education:"Education",profile:"Profile",signature:"Signature",born:"born"},
+  fr:{contact:"Contact",languages:"Langues",skills:"Compétences",experience:"Expérience",education:"Formation",profile:"Profil",signature:"Signature",born:"né(e)"},
+  es:{contact:"Contacto",languages:"Idiomas",skills:"Conocimientos",experience:"Experiencia",education:"Educación",profile:"Perfil",signature:"Firma",born:"nac."}
+};
+const BUILDING_BLOCKS = {
+  "Marketing":["Steigerung der Conversion-Rate um X % durch datengetriebene Optimierung","Planung und Steuerung von Kampagnen über mehrere Kanäle","Verantwortung für ein Jahresbudget von X €","Aufbau und Führung eines X-köpfigen Teams"],
+  "IT / Entwicklung":["Entwicklung und Wartung skalierbarer Webanwendungen","Reduktion der Ladezeit um X % durch Performance-Optimierung","Einführung von CI/CD-Pipelines und automatisierten Tests","Technische Leitung eines Projekts mit X Beteiligten"],
+  "Vertrieb":["Übertreffen der Verkaufsziele um X % über X Quartale","Aufbau und Pflege langfristiger Kundenbeziehungen","Neukundengewinnung im Wert von X € Jahresumsatz","Einführung eines neuen CRM-Prozesses"],
+  "Pflege / Gesundheit":["Eigenverantwortliche Betreuung von X Patient:innen pro Schicht","Dokumentation und Qualitätssicherung nach geltenden Standards","Anleitung und Einarbeitung neuer Kolleg:innen","Enge interdisziplinäre Zusammenarbeit mit Ärzt:innen und Therapie"],
+  "Verwaltung / Büro":["Organisation und Koordination von Terminen und Abläufen","Eigenständige Bearbeitung der Korrespondenz","Optimierung interner Prozesse zur Effizienzsteigerung","Vorbereitung von Auswertungen und Entscheidungsvorlagen"],
+  "Handwerk":["Eigenständige Ausführung von Aufträgen nach Kundenvorgabe","Qualitätskontrolle und Einhaltung der Sicherheitsvorschriften","Materialdisposition und Baustellenkoordination","Ausbildung und Anleitung von Lehrlingen"]
+};
+
+/* =====================================================================
+   ZUSTAND
+   ===================================================================== */
+const DEFAULT_STATE = () => ({
+  meta:{template:"klassisch",accent:"#B0653D",font:"cormorant",sidebar:"left",density:"luftig",showPhoto:true,bars:true,lang:"de",theme:"dark",apiKey:""},
+  photo:{src:null,shape:"rounded",zoom:1,posX:50,posY:50},
+  basics:{firstName:"Lena",lastName:"Hoffmann",jobTitle:"Marketing Managerin",
+    profile:"Ergebnisorientierte Marketing-Managerin mit acht Jahren Erfahrung in der Steuerung markenübergreifender Kampagnen und dem Aufbau leistungsstarker Teams.",
+    phone:"+49 170 1234567",email:"lena.hoffmann@example.com",birth:"14.03.1991",marital:"ledig",address:"Beispielstraße 12, 28195 Bremen",
+    place:"Bremen",date:"13.06.2026",sign:"Lena Hoffmann"},
+  sections:[
+    {id:uid(),type:"experience",visible:true,items:[
+      {title:"Senior Marketing Managerin",company:"Beispiel GmbH",loc:"Bremen",period:"2020 – heute",tasks:"Leitung eines fünfköpfigen Marketing-Teams\nSteigerung der Lead-Conversion um 35 %\nVerantwortung für ein Jahresbudget von 1,2 Mio. €"},
+      {title:"Marketing Specialist",company:"Muster AG",loc:"Hamburg",period:"2016 – 2020",tasks:"Konzeption und Umsetzung von Social-Media-Kampagnen\nAufbau des E-Mail-Marketings von Grund auf\nBetreuung externer Agenturen"}]},
+    {id:uid(),type:"education",visible:true,items:[
+      {degree:"M.A. Kommunikationswissenschaft",inst:"Universität Hamburg",loc:"Hamburg",period:"2013 – 2016"},
+      {degree:"B.A. Medienmanagement",inst:"Hochschule Bremen",loc:"Bremen",period:"2010 – 2013"}]},
+    {id:uid(),type:"languages",visible:true,items:[
+      {name:"Deutsch",level:"Muttersprache",pct:100},{name:"Englisch",level:"Verhandlungssicher",pct:90},{name:"Französisch",level:"Grundkenntnisse",pct:45}]},
+    {id:uid(),type:"skills",visible:true,items:[
+      {cat:"EDV",items:"MS Office\nGoogle Analytics\nHubSpot\nAdobe Creative Suite"},{cat:"Soft Skills",items:"Teamführung\nKommunikationsstärke\nProjektmanagement"}]}
+  ]
+});
+function uid(){return "s"+Math.random().toString(36).slice(2,9);}
+let state = DEFAULT_STATE();
+let lang = state.meta.lang;
+
+/* =====================================================================
+   SPEICHER (mit Fallback, falls localStorage gesperrt ist)
+   ===================================================================== */
+const KEY="cv-generator-v2";
+let storageOK=(()=>{try{localStorage.setItem("_t","1");localStorage.removeItem("_t");return true;}catch(e){return false;}})();
+function save(){
+  if(!storageOK) return;
+  try{localStorage.setItem(KEY,JSON.stringify(state));flashSaved();}catch(e){}
+}
+function load(){
+  if(!storageOK) return false;
+  try{const r=localStorage.getItem(KEY); if(!r) return false; const d=JSON.parse(r);
+    state=Object.assign(DEFAULT_STATE(),d); state.meta=Object.assign(DEFAULT_STATE().meta,d.meta||{});
+    lang=state.meta.lang||"de"; return true;}catch(e){return false;}
+}
+let savedT;
+function flashSaved(){const el=document.getElementById("saved");el.innerHTML="<b>Gespeichert ✓</b>";clearTimeout(savedT);savedT=setTimeout(()=>el.textContent="",1600);}
+
+/* =====================================================================
+   VERLAUF (Undo/Redo)
+   ===================================================================== */
+let past=[],future=[],histBase=null;
+function clone(o){return JSON.parse(JSON.stringify(o));}
+let snapT;
+function snapshot(){ // entkoppelt, damit Tippen nicht ruckelt; sichert den Zustand VOR der Änderung
+  clearTimeout(snapT);
+  snapT=setTimeout(()=>{past.push(histBase||clone(state));if(past.length>60)past.shift();histBase=clone(state);future=[];updateHistBtns();},250);
+}
+function commit(){snapshot();save();renderPreview();renderProgress();renderHints();}
+function undo(){if(!past.length)return;future.push(clone(state));state=past.pop();lang=state.meta.lang;afterRestore();}
+function redo(){if(!future.length)return;past.push(clone(state));state=future.pop();lang=state.meta.lang;afterRestore();}
+function afterRestore(){histBase=clone(state);save();syncStaticInputs();renderSections();renderDesign();renderPhotoEditor();renderPreview();renderProgress();renderHints();updateHistBtns();}
+function updateHistBtns(){document.getElementById("undoBtn").disabled=!past.length;document.getElementById("redoBtn").disabled=!future.length;}
+
+/* =====================================================================
+   HELFER
+   ===================================================================== */
+const esc=s=>(s==null?"":String(s)).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nl2=s=>esc(s).split(/\n/).map(x=>x.trim()).filter(Boolean);
+const rawlines=s=>(s||"").split(/\n/).map(x=>x.trim()).filter(Boolean);
+const has=s=>s&&String(s).trim().length>0;
+const t=()=>I18N[lang];
+const secTitle=sec=>sec.type==="custom"?(sec.title||"Sektion"):t()[sec.type];
+
+/* =====================================================================
+   VORSCHAU-RENDER
+   ===================================================================== */
+let prevT;
+function renderPreview(){clearTimeout(prevT);prevT=setTimeout(renderCVNow,90);}
+function renderCVNow(){
+  const cv=document.getElementById("cv");
+  const f=FONTS[state.meta.font]||FONTS.cormorant;
+  cv.className="tpl-"+state.meta.template;
+  cv.style.setProperty("--accent",state.meta.accent);
+  cv.style.setProperty("--display",f.display);
+  cv.style.setProperty("--body",f.body);
+  cv.style.setProperty("--k-sand","color-mix(in srgb,"+state.meta.accent+" 9%,#fff)");
+  cv.style.setProperty("--kr-navy","#232A3B");
+  cv.innerHTML = ({klassisch:tplKlassisch,modern:tplModern,kreativ:tplKreativ,ats:tplATS}[state.meta.template]||tplKlassisch)();
+  addPageGuides(); fitStage();
+}
+function photoStyle(){return `object-position:${state.photo.posX}% ${state.photo.posY}%;transform:scale(${state.photo.zoom});transform-origin:center;`;}
+function photoHTML(w,h,cls){
+  if(!state.meta.showPhoto||!state.photo.src) return "";
+  return `<div class="photo-frame ${cls||""} shape-${state.photo.shape}" style="width:${w}px;height:${h}px"><img src="${state.photo.src}" style="${photoStyle()}"></div>`;
+}
+const sShape=()=>state.photo.shape==="rounded"?{w:172,h:212}:{w:172,h:172};
+
+// Inhalts-Bausteine je Sektionstyp (für visuelle Templates)
+function renderLangs(sec){const ls=sec.items.filter(l=>has(l.name));if(!ls.length)return "";
+  return ls.map(l=>{const p=Math.max(0,Math.min(100,l.pct||0));
+    return `<div class="langrow"><div class="ln-name">${esc(l.name)}</div>`+(has(l.level)?`<div class="ln-lvl">${esc(l.level)}</div>`:"")+(state.meta.bars?`<div class="bar"><i style="width:${p}%"></i></div>`:"")+`</div>`;}).join("");}
+function renderSkills(sec){const gs=sec.items.filter(g=>has(g.cat)||has(g.items));if(!gs.length)return "";
+  return gs.map(g=>`<div class="skillgrp">`+(has(g.cat)?`<div class="cat">${esc(g.cat)}</div>`:"")+`<ul>${nl2(g.items).map(i=>`<li>${i}</li>`).join("")}</ul></div>`).join("");}
+function renderExp(sec){const es=sec.items.filter(e=>has(e.title)||has(e.company));if(!es.length)return "";
+  return es.map(e=>{const meta=[e.company?`<span class="co">${esc(e.company)}</span>`:"",esc(e.loc),esc(e.period)].filter(Boolean).join(" · ");
+    return `<div class="entry"><div class="et">${esc(e.title)||"&nbsp;"}</div>`+(meta?`<div class="em">${meta}</div>`:"")+`<ul class="bullets">${nl2(e.tasks).map(x=>`<li>${x}</li>`).join("")}</ul></div>`;}).join("");}
+function renderEdu(sec){const es=sec.items.filter(e=>has(e.degree)||has(e.inst));if(!es.length)return "";
+  return es.map(e=>{const meta=[e.inst?`<span class="co">${esc(e.inst)}</span>`:"",esc(e.loc),esc(e.period)].filter(Boolean).join(" · ");
+    return `<div class="entry"><div class="et">${esc(e.degree)||"&nbsp;"}</div>`+(meta?`<div class="em">${meta}</div>`:"")+`</div>`;}).join("");}
+function renderCustom(sec){const es=sec.items.filter(e=>has(e.title)||has(e.tasks));if(!es.length)return "";
+  return es.map(e=>{const meta=esc(e.meta||"");
+    return `<div class="entry"><div class="et">${esc(e.title)||"&nbsp;"}</div>`+(meta?`<div class="em">${meta}</div>`:"")+`<ul class="bullets">${nl2(e.tasks).map(x=>`<li>${x}</li>`).join("")}</ul></div>`;}).join("");}
+function sectionBody(sec){return {experience:renderExp,education:renderEdu,languages:renderLangs,skills:renderSkills,custom:renderCustom}[sec.type](sec);}
+
+function footHTML(){const b=state.basics;const pd=[b.place,b.date].filter(has).join(", ");
+  if(!has(pd)&&!has(b.sign))return "";
+  return `<div class="cv-foot"><div class="pd">${esc(pd)}</div>`+(has(b.sign)?`<div class="sig"><div class="scr">${esc(b.sign)}</div><div class="sl">${t().signature}</div></div>`:"")+`</div>`;}
+const visSections=()=>state.sections.filter(s=>s.visible!==false);
+
+/* ---- Template KLASSISCH ---- */
+function tplKlassisch(){
+  const b=state.basics,ph=sShape();
+  const sideTypes=["languages","skills"];
+  const sideSecs=visSections().filter(s=>sideTypes.includes(s.type));
+  const mainSecs=visSections().filter(s=>!sideTypes.includes(s.type));
+  let side=photoHTML(ph.w,ph.h);
+  const pers=[];
+  if(has(b.phone))pers.push(`<li><span class="ic">✆</span><span>${esc(b.phone)}</span></li>`);
+  if(has(b.email))pers.push(`<li><span class="ic">✉</span><span>${esc(b.email)}</span></li>`);
+  if(has(b.address))pers.push(`<li><span class="ic">⌂</span><span>${esc(b.address)}</span></li>`);
+  if(has(b.birth))pers.push(`<li><span class="ic">◷</span><span><span class="lbl">${t().born} </span>${esc(b.birth)}</span></li>`);
+  if(has(b.marital))pers.push(`<li><span class="ic">♥</span><span>${esc(b.marital)}</span></li>`);
+  if(pers.length)side+=`<div class="sec"><div class="sh">${t().contact}</div><hr class="rule"><ul class="cv-list pers">${pers.join("")}</ul></div>`;
+  sideSecs.forEach(s=>{const body=sectionBody(s);if(body)side+=`<div class="sec"><div class="sh">${esc(secTitle(s))}</div><hr class="rule">${body}</div>`;});
+  let main=`<div class="nm"><span class="fn">${esc(b.firstName)||"&nbsp;"}</span><span class="ln">${esc(b.lastName)||"&nbsp;"}</span></div>`;
+  if(has(b.jobTitle))main+=`<div class="role">${esc(b.jobTitle)}</div>`;
+  if(has(b.profile))main+=`<div class="sec"><div class="sh">${t().profile}</div><hr class="rule"><p class="profiletext">${esc(b.profile)}</p></div>`;
+  mainSecs.forEach(s=>{const body=sectionBody(s);if(body)main+=`<div class="sec"><div class="sh">${esc(secTitle(s))}</div><hr class="rule">${body}</div>`;});
+  main+=footHTML();
+  const sidebarCol=`<div class="side">${side}</div>`,mainCol=`<div class="main">${main}</div>`;
+  const cols=state.meta.sidebar==="right"?`${mainCol}${sidebarCol}`:`${sidebarCol}${mainCol}`;
+  const tmpl=state.meta.sidebar==="right"?"63% 37%":"37% 63%";
+  return `<div class="grid" style="grid-template-columns:${tmpl}">${cols}</div>`;
+}
+
+/* ---- Template MODERN (Randtitel) ---- */
+function tplModern(){
+  const b=state.basics;
+  const contact=[b.phone,b.email,b.address,has(b.birth)?t().born+" "+b.birth:"",b.marital].filter(has).map(esc).join(" · ");
+  let h=`<div class="head"><div class="nm">${esc([b.firstName,b.lastName].filter(has).join(" "))||"&nbsp;"}</div>`;
+  if(has(b.jobTitle))h+=`<div class="role">${esc(b.jobTitle)}</div>`;
+  if(contact)h+=`<div class="contact">${contact}</div>`;
+  h+=`</div><div class="topline"></div>`;
+  const row=(label,body)=>body?`<div class="row"><div class="sh">${esc(label)}</div><div>${body}</div></div>`:"";
+  let rows="";
+  if(has(b.profile))rows+=row(t().profile,`<p class="profiletext">${esc(b.profile)}</p>`);
+  visSections().forEach(s=>{rows+=row(secTitle(s),sectionBody(s));});
+  let foot=footHTML();
+  return h+rows+(foot?`<div class="row"><div class="sh"></div><div>${foot.replace('margin-top:30px','margin-top:0')}</div></div>`:"");
+}
+
+/* ---- Template KREATIV (Band + Timeline) ---- */
+function tplKreativ(){
+  const b=state.basics;
+  const contact=[b.phone,b.email,b.address].filter(has).map(esc).join(" · ");
+  const ph=photoHTML(104,104);
+  let band=`<div class="band"><div class="txt"><div class="nm">${esc([b.firstName,b.lastName].filter(has).join(" "))||"&nbsp;"}</div>`;
+  if(has(b.jobTitle))band+=`<div class="role">${esc(b.jobTitle)}</div>`;
+  if(contact)band+=`<div class="contact">${contact}</div>`;
+  band+=`</div>${ph}</div>`;
+  let body="";
+  if(has(b.profile))body+=`<div class="sh">${t().profile}</div><p class="profiletext">${esc(b.profile)}</p>`;
+  visSections().forEach(s=>{
+    const inner=sectionBody(s);if(!inner)return;
+    if(s.type==="experience"||s.type==="education"||s.type==="custom"){
+      body+=`<div class="sh">${esc(secTitle(s))}</div><div class="tl">${inner}</div>`;
+    }else if(s.type==="skills"){
+      const pills=s.items.flatMap(g=>nl2(g.items)).map(x=>`<span class="pill">${x}</span>`).join("");
+      body+=`<div class="sh">${esc(secTitle(s))}</div><div class="pills">${pills}</div>`;
+    }else if(s.type==="languages"){
+      const pills=s.items.filter(l=>has(l.name)).map(l=>`<span class="pill">${esc(l.name)}${has(l.level)?" · "+esc(l.level):""}</span>`).join("");
+      body+=`<div class="sh">${esc(secTitle(s))}</div><div class="pills">${pills}</div>`;
+    }
+  });
+  body+=footHTML();
+  return band+`<div class="body">${body}</div>`;
+}
+
+/* ---- Template ATS (schlicht) ---- */
+function tplATS(){
+  const b=state.basics;
+  const contact=[b.phone,b.email,b.address,has(b.birth)?t().born+" "+b.birth:""].filter(has).map(esc).join("  |  ");
+  let h=`<div class="nm">${esc([b.firstName,b.lastName].filter(has).join(" "))||"&nbsp;"}</div>`;
+  if(has(b.jobTitle))h+=`<div class="role">${esc(b.jobTitle)}</div>`;
+  if(contact)h+=`<div class="contact">${contact}</div>`;
+  if(has(b.profile))h+=`<div class="sh">${t().profile}</div><div style="font-size:11.5px;line-height:1.55;color:#222">${esc(b.profile)}</div>`;
+  visSections().forEach(s=>{
+    if(s.type==="experience"){const es=s.items.filter(e=>has(e.title)||has(e.company));if(!es.length)return;
+      h+=`<div class="sh">${esc(secTitle(s))}</div>`+es.map(e=>{
+        const meta=[e.company,e.loc,e.period].filter(Boolean).map(esc).join(" — ");
+        return `<div class="entry"><div class="et">${esc(e.title)}</div><div class="em">${meta}</div><ul>${nl2(e.tasks).map(x=>`<li>${x}</li>`).join("")}</ul></div>`;}).join("");
+    }else if(s.type==="education"){const es=s.items.filter(e=>has(e.degree)||has(e.inst));if(!es.length)return;
+      h+=`<div class="sh">${esc(secTitle(s))}</div>`+es.map(e=>`<div class="entry"><div class="et">${esc(e.degree)}</div><div class="em">${[e.inst,e.loc,e.period].filter(Boolean).map(esc).join(" — ")}</div></div>`).join("");
+    }else if(s.type==="skills"){const gs=s.items.filter(g=>has(g.cat)||has(g.items));if(!gs.length)return;
+      h+=`<div class="sh">${esc(secTitle(s))}</div>`+gs.map(g=>`<div style="font-size:11.5px;margin-bottom:4px"><b>${esc(g.cat)}:</b> ${nl2(g.items).join(", ")}</div>`).join("");
+    }else if(s.type==="languages"){const ls=s.items.filter(l=>has(l.name));if(!ls.length)return;
+      h+=`<div class="sh">${esc(secTitle(s))}</div><div style="font-size:11.5px">${ls.map(l=>esc(l.name)+(has(l.level)?" ("+esc(l.level)+")":"")).join(", ")}</div>`;
+    }else if(s.type==="custom"){const inner=renderCustom(s);if(!inner)return;h+=`<div class="sh">${esc(secTitle(s))}</div>${inner}`;}
+  });
+  return h;
+}
+
+/* ---- Seitenführung ---- */
+function addPageGuides(){
+  const cv=document.getElementById("cv");cv.querySelectorAll(".page-guide").forEach(n=>n.remove());
+  const PAGE=1123,h=cv.scrollHeight;let multi=false;
+  for(let y=PAGE;y<h;y+=PAGE){multi=true;const g=document.createElement("div");g.className="page-guide";g.style.top=y+"px";g.innerHTML="<span>Seitenumbruch</span>";cv.appendChild(g);}
+  document.getElementById("pageWarn").classList.toggle("on",multi);
+}
+function fitStage(){
+  const vp=document.getElementById("viewport"),stage=document.getElementById("stage"),cv=document.getElementById("cv");
+  const avail=vp.parentElement.clientWidth;const scale=Math.min(1,avail/794);
+  stage.style.transform=`scale(${scale})`;vp.style.width=(794*scale)+"px";vp.style.height=(cv.offsetHeight*scale)+"px";
+}
+window.addEventListener("resize",fitStage);
+
+/* =====================================================================
+   EDITOR: dynamische Sektionen
+   ===================================================================== */
+function fieldsFor(sec,i){
+  const idx=state.sections.indexOf(sec);
+  if(sec.type==="languages")return sec.items.map((l,j)=>itemBox(idx,j,`
+    <div class="two"><label class="fld"><span>Sprache</span><input type="text" value="${esc(l.name)}" oninput="updItem(${idx},${j},'name',this.value)"></label>
+    <label class="fld"><span>Niveau</span><input type="text" list="lvlOpts" value="${esc(l.level)}" oninput="updItem(${idx},${j},'level',this.value)"></label></div>
+    <label class="fld"><span>Balken: ${l.pct||0} %</span><input type="range" min="0" max="100" step="5" value="${l.pct||0}" oninput="updItem(${idx},${j},'pct',+this.value)" onchange="renderSections()" style="width:100%;accent-color:var(--accent)"></label>`)).join("");
+  if(sec.type==="skills")return sec.items.map((g,j)=>itemBox(idx,j,`
+    <label class="fld"><span>Kategorie</span><input type="text" value="${esc(g.cat)}" oninput="updItem(${idx},${j},'cat',this.value)" placeholder="z. B. EDV"></label>
+    <label class="fld"><span>Einträge</span><textarea oninput="updItem(${idx},${j},'items',this.value)" placeholder="MS Office">${esc(g.items)}</textarea></label>
+    <div class="hint">Eine Zeile = ein Punkt.</div>`)).join("");
+  if(sec.type==="experience")return sec.items.map((e,j)=>itemBox(idx,j,`
+    <label class="fld"><span>Titel / Position</span><input type="text" value="${esc(e.title)}" oninput="updItem(${idx},${j},'title',this.value)"></label>
+    <div class="two"><label class="fld"><span>Firma</span><input type="text" value="${esc(e.company)}" oninput="updItem(${idx},${j},'company',this.value)"></label>
+    <label class="fld"><span>Ort</span><input type="text" value="${esc(e.loc)}" oninput="updItem(${idx},${j},'loc',this.value)"></label></div>
+    <label class="fld"><span>Zeitraum</span><input type="text" value="${esc(e.period)}" oninput="updItem(${idx},${j},'period',this.value)" placeholder="2020 – heute"></label>
+    <label class="fld"><span>Tätigkeiten</span><textarea data-exp="${idx}-${j}" oninput="updItem(${idx},${j},'tasks',this.value)">${esc(e.tasks)}</textarea></label>
+    <div class="hint">Eine Zeile = ein Punkt.</div>
+    <div style="display:flex;gap:7px;margin-top:8px">
+      <button class="btn file-btn" style="flex:1;font-size:11.5px" onclick="openBB(${idx},${j})">＋ Bausteine</button>
+      <button class="btn file-btn" style="flex:1;font-size:11.5px" onclick="aiRewrite(${idx},${j},'rephrase')">KI: umformulieren</button>
+      <button class="btn file-btn" style="flex:1;font-size:11.5px" onclick="aiRewrite(${idx},${j},'shorten')">KI: kürzen</button>
+    </div>`)).join("");
+  if(sec.type==="education")return sec.items.map((e,j)=>itemBox(idx,j,`
+    <label class="fld"><span>Abschluss</span><input type="text" value="${esc(e.degree)}" oninput="updItem(${idx},${j},'degree',this.value)"></label>
+    <div class="two"><label class="fld"><span>Institution</span><input type="text" value="${esc(e.inst)}" oninput="updItem(${idx},${j},'inst',this.value)"></label>
+    <label class="fld"><span>Ort</span><input type="text" value="${esc(e.loc)}" oninput="updItem(${idx},${j},'loc',this.value)"></label></div>
+    <label class="fld"><span>Zeitraum</span><input type="text" value="${esc(e.period)}" oninput="updItem(${idx},${j},'period',this.value)" placeholder="2013 – 2016"></label>`)).join("");
+  // custom
+  return sec.items.map((e,j)=>itemBox(idx,j,`
+    <label class="fld"><span>Titel</span><input type="text" value="${esc(e.title)}" oninput="updItem(${idx},${j},'title',this.value)"></label>
+    <label class="fld"><span>Untertitel / Meta</span><input type="text" value="${esc(e.meta||'')}" oninput="updItem(${idx},${j},'meta',this.value)" placeholder="Ort · Zeitraum"></label>
+    <label class="fld"><span>Inhalt</span><textarea oninput="updItem(${idx},${j},'tasks',this.value)">${esc(e.tasks||'')}</textarea></label>
+    <div class="hint">Eine Zeile = ein Punkt.</div>`)).join("");
+}
+function itemBox(idx,j,inner){
+  return `<div class="item" draggable="true" data-sec="${idx}" data-item="${j}">
+    <div class="ihead"><span class="grip"><svg class="icon" viewBox="0 0 24 24" style="width:14px"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+      <span class="sp"></span>
+      <button class="mini" onclick="moveItem(${idx},${j},-1)" title="hoch">↑</button>
+      <button class="mini" onclick="moveItem(${idx},${j},1)" title="runter">↓</button>
+      <button class="mini danger" onclick="rmItem(${idx},${j})">✕</button></div>
+    ${inner}</div>`;
+}
+function defaultItem(type){return {experience:{title:"",company:"",loc:"",period:"",tasks:""},education:{degree:"",inst:"",loc:"",period:""},languages:{name:"",level:"",pct:60},skills:{cat:"",items:""},custom:{title:"",meta:"",tasks:""}}[type];}
+function addItemLabel(type){return {experience:"Station",education:"Eintrag",languages:"Sprache",skills:"Kategorie",custom:"Eintrag"}[type];}
+
+function renderSections(){
+  const host=document.getElementById("sections");host.innerHTML="";
+  state.sections.forEach((sec,idx)=>{
+    const det=document.createElement("details");det.className="group";det.open=true;det.dataset.sec=idx;det.setAttribute("draggable","false");
+    const vis=sec.visible!==false;
+    det.innerHTML=`<summary>
+        <span class="grip secgrip" title="Sektion ziehen"><svg class="icon" viewBox="0 0 24 24" style="width:15px"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg></span>
+        ${esc(secTitle(sec))}
+        <span class="chev"><svg class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>
+      <div class="body">
+        <div style="display:flex;gap:7px;margin-bottom:4px;flex-wrap:wrap">
+          <button class="mini" onclick="moveSection(${idx},-1)">↑ hoch</button>
+          <button class="mini" onclick="moveSection(${idx},1)">↓ runter</button>
+          <button class="mini" onclick="toggleSection(${idx})">${vis?"👁 ausblenden":"＋ einblenden"}</button>
+          ${sec.type==="custom"?`<button class="mini" onclick="renameSection(${idx})">✎ umbenennen</button><button class="mini danger" onclick="deleteSection(${idx})">✕ löschen</button>`:""}
+          <span style="flex:1"></span>${vis?"":'<span class="hint" style="margin:0">ausgeblendet</span>'}
+        </div>
+        <div class="itemwrap" data-secwrap="${idx}">${fieldsFor(sec,idx)}</div>
+        <button class="btn add" onclick="addItem(${idx})"><svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> ${addItemLabel(sec.type)} hinzufügen</button>
+      </div>`;
+    host.appendChild(det);
+  });
+  wireSectionDnD();
+}
+
+/* ---- Sektions-/Item-Operationen ---- */
+function updItem(si,ii,f,v){state.sections[si].items[ii][f]=v;commit();}
+function addItem(si){state.sections[si].items.push(defaultItem(state.sections[si].type));renderSections();commit();}
+function rmItem(si,ii){state.sections[si].items.splice(ii,1);renderSections();commit();}
+function moveItem(si,ii,d){const a=state.sections[si].items,n=ii+d;if(n<0||n>=a.length)return;[a[ii],a[n]]=[a[n],a[ii]];renderSections();commit();}
+function moveSection(si,d){const n=si+d;if(n<0||n>=state.sections.length)return;[state.sections[si],state.sections[n]]=[state.sections[n],state.sections[si]];renderSections();commit();}
+function toggleSection(si){state.sections[si].visible=state.sections[si].visible===false;renderSections();commit();}
+function deleteSection(si){if(!confirm("Sektion löschen?"))return;state.sections.splice(si,1);renderSections();commit();}
+function renameSection(si){const v=prompt("Name der Sektion:",state.sections[si].title||"");if(v!=null){state.sections[si].title=v;renderSections();commit();}}
+function addCustomSection(){state.sections.push({id:uid(),type:"custom",title:"Neue Sektion",visible:true,items:[defaultItem("custom")]});renderSections();commit();}
+
+/* ---- Drag & Drop (Sektionen + Items) ---- */
+function wireSectionDnD(){
+  const host=document.getElementById("sections");
+  host.querySelectorAll(":scope > details").forEach(det=>{
+    const grip=det.querySelector(".secgrip");
+    grip.addEventListener("mousedown",()=>det.setAttribute("draggable","true"));
+    det.addEventListener("dragstart",e=>{e.dataTransfer.setData("sec",det.dataset.sec);det.style.opacity=".5";});
+    det.addEventListener("dragend",()=>{det.style.opacity="";det.setAttribute("draggable","false");});
+    det.addEventListener("dragover",e=>e.preventDefault());
+    det.addEventListener("drop",e=>{e.preventDefault();const from=+e.dataTransfer.getData("sec");const to=+det.dataset.sec;
+      if(isNaN(from)||from===to)return;const m=state.sections.splice(from,1)[0];state.sections.splice(to,0,m);renderSections();commit();});
+  });
+  // Items
+  host.querySelectorAll(".item").forEach(it=>{
+    it.addEventListener("dragstart",e=>{e.stopPropagation();e.dataTransfer.setData("item",it.dataset.sec+":"+it.dataset.item);it.style.opacity=".5";});
+    it.addEventListener("dragend",()=>it.style.opacity="");
+    it.addEventListener("dragover",e=>{e.preventDefault();e.stopPropagation();});
+    it.addEventListener("drop",e=>{e.preventDefault();e.stopPropagation();const d=e.dataTransfer.getData("item");if(!d)return;
+      const [fs,fi]=d.split(":").map(Number);const ts=+it.dataset.sec,ti=+it.dataset.item;if(fs!==ts)return;
+      const arr=state.sections[fs].items;const m=arr.splice(fi,1)[0];arr.splice(ti,0,m);renderSections();commit();});
+  });
+}
+
+/* =====================================================================
+   EDITOR: statische Felder
+   ===================================================================== */
+function syncStaticInputs(){
+  document.querySelectorAll("[data-b]").forEach(el=>{const f=el.getAttribute("data-b");if(state.basics[f]!=null)el.value=state.basics[f];});
+  document.getElementById("apiKey").value=state.meta.apiKey||"";
+}
+function wireStatic(){
+  document.querySelectorAll("[data-b]").forEach(el=>{
+    el.addEventListener("input",()=>{state.basics[el.getAttribute("data-b")]=el.value;commit();});
+  });
+  document.getElementById("apiKey").addEventListener("input",e=>{state.meta.apiKey=e.target.value;save();});
+}
+
+/* =====================================================================
+   DESIGN-PANEL
+   ===================================================================== */
+function renderDesign(){
+  const tp=document.getElementById("tplPick");tp.innerHTML=TEMPLATES.map(T=>`
+    <button class="tpl-card ${state.meta.template===T.id?"on":""}" onclick="setTemplate('${T.id}')">
+      <div class="tpl-thumb">${tplThumb(T.id)}</div>
+      <div class="tn">${T.name}</div><div class="td">${T.desc}</div></button>`).join("");
+  document.getElementById("swatches").innerHTML=ACCENTS.map(c=>`<span class="sw ${state.meta.accent.toLowerCase()===c.toLowerCase()?"on":""}" style="background:${c}" onclick="setAccent('${c}')"></span>`).join("")
+    +`<input type="color" value="${state.meta.accent}" oninput="setAccent(this.value)" style="width:30px;height:30px;border:none;background:none;cursor:pointer">`;
+  document.getElementById("fontSel").value=state.meta.font;
+  document.querySelectorAll(".seg-btn").forEach(b=>{
+    const o=b.dataset.opt,v=b.dataset.val;let cur;
+    if(o==="showPhoto")cur=state.meta.showPhoto?"1":"0";else if(o==="bars")cur=state.meta.bars?"1":"0";else cur=state.meta[o];
+    b.classList.toggle("on",String(cur)===v);
+  });
+}
+function tplThumb(id){
+  const a=state.meta.accent;
+  if(id==="klassisch")return `<div style="width:35%;background:${a};opacity:.18"></div><div style="flex:1;background:#fff;border-left:1px solid #eee"></div>`;
+  if(id==="modern")return `<div style="flex:1;background:#fff;padding:6px"><div style="height:3px;width:55%;background:${a}"></div><div style="height:2px;width:80%;background:#ddd;margin-top:5px"></div><div style="height:2px;width:70%;background:#eee;margin-top:3px"></div></div>`;
+  if(id==="kreativ")return `<div style="flex:1;background:#fff"><div style="height:38%;background:#232A3B"></div><div style="height:2px;width:60%;background:${a};margin:5px 6px"></div></div>`;
+  return `<div style="flex:1;background:#fff;padding:6px"><div style="height:3px;width:45%;background:#333"></div><div style="height:2px;width:90%;background:#ddd;margin-top:5px"></div><div style="height:2px;width:85%;background:#eee;margin-top:3px"></div></div>`;
+}
+function setTemplate(id){state.meta.template=id;const T=TEMPLATES.find(x=>x.id===id);
+  // sinnvolle Voreinstellungen je Template, Akzent nur wenn noch Default
+  state.meta.font=T.font;renderDesign();renderPreview();commit();}
+function setAccent(c){state.meta.accent=c;renderDesign();renderPreview();commit();}
+document.getElementById("fontSel").addEventListener("change",e=>{state.meta.font=e.target.value;renderPreview();commit();});
+document.querySelectorAll(".seg-btn").forEach(b=>b.addEventListener("click",()=>{
+  const o=b.dataset.opt,v=b.dataset.val;
+  if(o==="showPhoto")state.meta.showPhoto=v==="1";else if(o==="bars")state.meta.bars=v==="1";else state.meta[o]=v;
+  renderDesign();renderPreview();commit();
+}));
+
+/* =====================================================================
+   FOTO
+   ===================================================================== */
+const photoIn=document.getElementById("photoIn");
+photoIn.addEventListener("change",ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=e=>{state.photo={src:e.target.result,shape:state.photo.shape,zoom:1,posX:50,posY:50};renderPhotoEditor();renderPreview();commit();};
+  r.readAsDataURL(f);ev.target.value="";});
+function clearPhoto(){state.photo.src=null;renderPhotoEditor();renderPreview();commit();}
+function renderPhotoEditor(){
+  const np=document.getElementById("noPhoto"),cw=document.getElementById("cropWrap");
+  if(!state.photo.src){np.style.display="block";cw.style.display="none";return;}
+  np.style.display="none";cw.style.display="block";
+  const cs=state.photo.shape==="rounded"?{w:184,h:226}:{w:200,h:200};
+  const frame=document.getElementById("cropFrame"),img=document.getElementById("cropImg");
+  frame.className="crop-frame shape-"+state.photo.shape;frame.style.width=cs.w+"px";frame.style.height=cs.h+"px";
+  img.src=state.photo.src;img.style.cssText=photoStyle();
+  document.getElementById("zoomR").value=state.photo.zoom;
+  document.querySelectorAll("#shapePick button").forEach(x=>x.classList.toggle("on",x.dataset.s===state.photo.shape));
+}
+document.getElementById("zoomR").addEventListener("input",e=>{state.photo.zoom=+e.target.value;renderPhotoEditor();renderPreview();commit();});
+document.getElementById("shapePick").addEventListener("click",e=>{const b=e.target.closest("button[data-s]");if(!b)return;state.photo.shape=b.dataset.s;renderPhotoEditor();renderPreview();commit();});
+(function(){const frame=document.getElementById("cropFrame");let drag=false;
+  frame.addEventListener("pointerdown",e=>{if(!state.photo.src)return;drag=true;frame.setPointerCapture(e.pointerId);});
+  frame.addEventListener("pointerup",()=>drag=false);frame.addEventListener("pointercancel",()=>drag=false);
+  frame.addEventListener("pointermove",e=>{if(!drag||!state.photo.src)return;const k=0.28/state.photo.zoom*1.4;
+    state.photo.posX=Math.max(0,Math.min(100,state.photo.posX-e.movementX*k));
+    state.photo.posY=Math.max(0,Math.min(100,state.photo.posY-e.movementY*k));
+    renderPhotoEditor();renderPreview();});
+})();
+
+/* =====================================================================
+   SPRACHE / THEME / TABS
+   ===================================================================== */
+document.getElementById("langSwitch").addEventListener("click",e=>{const b=e.target.closest("button[data-l]");if(!b)return;
+  lang=b.dataset.l;state.meta.lang=lang;document.querySelectorAll("#langSwitch button").forEach(x=>x.classList.toggle("on",x===b));
+  renderSections();renderPreview();save();});
+function toggleTheme(){state.meta.theme=state.meta.theme==="dark"?"light":"dark";applyTheme();save();}
+function applyTheme(){document.body.classList.toggle("light",state.meta.theme==="light");}
+function setTab(tb){document.body.dataset.tab=tb;document.querySelectorAll(".mobile-tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===tb));if(tb==="view")setTimeout(fitStage,30);}
+
+/* =====================================================================
+   FORTSCHRITT & QUALITÄTS-HINWEISE
+   ===================================================================== */
+function renderProgress(){
+  const b=state.basics;
+  const checks=[["Name",has(b.firstName)&&has(b.lastName)],["Position",has(b.jobTitle)],["Kontakt",has(b.phone)||has(b.email)],
+    ["Profil",has(b.profile)],["Foto",!!state.photo.src],
+    ["Erfahrung",state.sections.some(s=>s.type==="experience"&&s.items.some(e=>has(e.title)))],
+    ["Ausbildung",state.sections.some(s=>s.type==="education"&&s.items.some(e=>has(e.degree)))]];
+  document.getElementById("progress").innerHTML=checks.map(([l,ok])=>`<span class="dot ${ok?"done":""}"><span class="tick"></span>${l}</span>`).join("");
+}
+function renderHints(){
+  const b=state.basics,h=[];
+  if(!has(b.firstName)||!has(b.lastName))h.push("Name fehlt noch.");
+  if(!has(b.phone))h.push("Eine Telefonnummer erhöht die Erreichbarkeit.");
+  if(!has(b.email))h.push("E-Mail-Adresse fehlt.");
+  if(has(b.profile)&&b.profile.length>420)h.push("Das Profil ist recht lang – 2–3 prägnante Sätze wirken stärker.");
+  state.sections.filter(s=>s.type==="experience").forEach(s=>s.items.forEach(e=>{if(rawlines(e.tasks).length>6)h.push(`„${e.title||"Station"}“: viele Stichpunkte – die 4–5 stärksten reichen.`);}));
+  const ph=document.getElementById("profileHint");
+  ph.textContent=has(b.profile)?(b.profile.length>420?"Tipp: kürzer fassen – ca. 2–3 Sätze.":"In Stichpunkten denken, dann verdichten – wirkt stärker."):"Tipp: 2–3 Sätze, die dein stärkstes Signal zeigen.";
+}
+
+/* =====================================================================
+   BAUSTEINE
+   ===================================================================== */
+let bbTarget=null,bbCatCur=Object.keys(BUILDING_BLOCKS)[0];
+function openBB(si,ii){bbTarget={si,ii};bbCatCur=Object.keys(BUILDING_BLOCKS)[0];renderBB();document.getElementById("bbModal").classList.add("on");}
+function closeBB(){document.getElementById("bbModal").classList.remove("on");}
+function renderBB(){
+  document.getElementById("bbCat").innerHTML=Object.keys(BUILDING_BLOCKS).map(c=>`<button class="${c===bbCatCur?"on":""}" onclick="bbCatCur='${c.replace(/'/g,"")}';renderBB()">${c}</button>`).join("");
+  document.getElementById("bbList").innerHTML=BUILDING_BLOCKS[bbCatCur].map(x=>`<button onclick='insertBB(${JSON.stringify(x)})'>${esc(x)}</button>`).join("");
+}
+function insertBB(text){if(!bbTarget)return;const e=state.sections[bbTarget.si].items[bbTarget.ii];e.tasks=(e.tasks?e.tasks+"\n":"")+text;renderSections();commit();closeBB();}
+document.getElementById("bbModal").addEventListener("click",e=>{if(e.target.id==="bbModal")closeBB();});
+
+/* =====================================================================
+   KI: Tätigkeit umformulieren / kürzen
+   ===================================================================== */
+async function aiRewrite(si,ii,mode){
+  const e=state.sections[si].items[ii];const txt=(e.tasks||"").trim();
+  if(!txt){alert("Erst ein paar Tätigkeiten eintragen.");return;}
+  const ta=document.querySelector(`textarea[data-exp="${si}-${ii}"]`);const old=ta?ta.value:txt;if(ta){ta.disabled=true;ta.value="… KI arbeitet";}
+  const instr=mode==="shorten"?"Kürze die folgenden Lebenslauf-Stichpunkte auf das Wesentliche, je eine Zeile, prägnant und aktiv formuliert."
+    :"Formuliere die folgenden Lebenslauf-Stichpunkte professioneller und wirkungsvoller um, je eine Zeile, aktive Sprache, mit konkreten Ergebnissen wo möglich.";
+  const prompt=`${instr}\nGib NUR die Stichpunkte zurück, eine pro Zeile, ohne Aufzählungszeichen, ohne Vorrede.\n\n${txt}`;
+  try{
+    const out=await callClaude(prompt);
+    const cleaned=out.split("\n").map(s=>s.replace(/^[-•*\d.\)\s]+/,"").trim()).filter(Boolean).join("\n");
+    e.tasks=cleaned||old;if(ta){ta.disabled=false;ta.value=e.tasks;}commit();
+  }catch(err){
+    if(ta){ta.disabled=false;ta.value=old;}
+    alert("KI nicht verfügbar. In der heruntergeladenen Datei brauchst du einen API-Key (unter „Daten & KI“). Details:\n"+(err&&err.message||err));
+  }
+}
+async function callClaude(prompt){
+  const key=state.meta.apiKey&&state.meta.apiKey.trim();
+  const headers={"content-type":"application/json"};
+  if(key){headers["x-api-key"]=key;headers["anthropic-version"]="2023-06-01";headers["anthropic-dangerous-direct-browser-access"]="true";}
+  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers,
+    body:JSON.stringify({model:AI_MODEL,max_tokens:600,messages:[{role:"user",content:prompt}]})});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const d=await r.json();
+  return (d.content||[]).map(c=>c.text||"").join("").trim();
+}
+
+/* =====================================================================
+   EXPORT
+   ===================================================================== */
+function fileBase(){return ([state.basics.firstName,state.basics.lastName].filter(has).join("_")||"Lebenslauf");}
+function doPrint(){window.print();}
+async function doPDF(){
+  if(state.meta.template==="ats"){exportATS();return;}
+  if(typeof html2pdf==="undefined"){alert("PDF-Bibliothek nicht geladen (Internet nötig). Nutze sonst „Drucken“ → „Als PDF speichern“.");return;}
+  const btn=document.getElementById("pdfBtn"),old=btn.textContent;btn.textContent="… wird erstellt";btn.disabled=true;
+  const stage=document.getElementById("stage"),cv=document.getElementById("cv"),prev=stage.style.transform;
+  try{
+    if(document.fonts&&document.fonts.ready)await document.fonts.ready;
+    stage.style.transform="none";cv.querySelectorAll(".page-guide").forEach(n=>n.style.display="none");
+    await html2pdf().set({margin:0,filename:`Lebenslauf_${fileBase()}.pdf`,image:{type:"jpeg",quality:0.98},
+      html2canvas:{scale:2,useCORS:true,backgroundColor:"#ffffff"},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},
+      pagebreak:{mode:["css","legacy"],avoid:".entry"}}).from(cv).save();
+  }catch(err){alert("PDF fehlgeschlagen. Nutze alternativ „Drucken“.");}
+  finally{stage.style.transform=prev;cv.querySelectorAll(".page-guide").forEach(n=>n.style.display="");btn.textContent=old;btn.disabled=false;fitStage();}
+}
+// Echtes Text-PDF für ATS (auswählbar, maschinenlesbar)
+function exportATS(){
+  if(!window.jspdf||!window.jspdf.jsPDF){alert("PDF-Bibliothek nicht geladen (Internet nötig). Nutze sonst „Drucken“ → „Als PDF speichern“.");return;}
+  const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:"pt",format:"a4"});
+  const M=56,W=595.28-2*M,B=792;let y=70;const b=state.basics;
+  function ln(text,o={}){const size=o.size||10.5,gap=o.gap==null?4:o.gap;doc.setFont("helvetica",o.bold?"bold":"normal");doc.setFontSize(size);
+    doc.setTextColor(o.col?o.col[0]:30,o.col?o.col[1]:30,o.col?o.col[2]:30);
+    doc.splitTextToSize(text,W-(o.indent||0)).forEach(l=>{if(y>B){doc.addPage();y=70;}doc.text(l,M+(o.indent||0),y);y+=size+gap;});}
+  function head(txt){y+=6;ln(txt.toUpperCase(),{size:11,bold:true,gap:3});doc.setDrawColor(150);doc.line(M,y-2,M+W,y-2);y+=6;}
+  ln([b.firstName,b.lastName].filter(has).join(" "),{size:18,bold:true,gap:5});
+  if(has(b.jobTitle))ln(b.jobTitle,{size:11,col:[50,50,50],gap:4});
+  const contact=[b.phone,b.email,b.address,has(b.birth)?t().born+" "+b.birth:""].filter(has).join("  |  ");
+  if(contact)ln(contact,{size:9.5,col:[70,70,70],gap:3});
+  if(has(b.profile)){head(t().profile);ln(b.profile,{size:10,col:[40,40,40]});}
+  visSections().forEach(s=>{
+    if(s.type==="experience"){const es=s.items.filter(e=>has(e.title)||has(e.company));if(!es.length)return;head(secTitle(s));
+      es.forEach(e=>{ln(e.title||"",{size:11,bold:true,gap:2});const m=[e.company,e.loc,e.period].filter(Boolean).join(" — ");if(m)ln(m,{size:9.5,col:[80,80,80],gap:3});
+        nl2(e.tasks).forEach(x=>ln("• "+x.replace(/&amp;/g,"&"),{size:10,indent:8,col:[40,40,40],gap:2}));y+=4;});}
+    else if(s.type==="education"){const es=s.items.filter(e=>has(e.degree)||has(e.inst));if(!es.length)return;head(secTitle(s));
+      es.forEach(e=>{ln(e.degree||"",{size:11,bold:true,gap:2});const m=[e.inst,e.loc,e.period].filter(Boolean).join(" — ");if(m)ln(m,{size:9.5,col:[80,80,80],gap:4});});}
+    else if(s.type==="skills"){const gs=s.items.filter(g=>has(g.cat)||has(g.items));if(!gs.length)return;head(secTitle(s));
+      gs.forEach(g=>ln((g.cat?g.cat+": ":"")+rawlines(g.items).join(", "),{size:10,gap:3}));}
+    else if(s.type==="languages"){const ls=s.items.filter(l=>has(l.name));if(!ls.length)return;head(secTitle(s));
+      ln(ls.map(l=>l.name+(has(l.level)?" ("+l.level+")":"")).join(", "),{size:10});}
+    else if(s.type==="custom"){const es=s.items.filter(e=>has(e.title)||has(e.tasks));if(!es.length)return;head(secTitle(s));
+      es.forEach(e=>{ln(e.title||"",{size:11,bold:true,gap:2});if(has(e.meta))ln(e.meta,{size:9.5,col:[80,80,80],gap:3});nl2(e.tasks).forEach(x=>ln("• "+x,{size:10,indent:8,gap:2}));y+=4;});}
+  });
+  doc.save(`Lebenslauf_${fileBase()}_ATS.pdf`);
+}
+
+/* ---- JSON Export/Import ---- */
+function exportJSON(){const blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`Lebenslauf_${fileBase()}.json`;a.click();URL.revokeObjectURL(a.href);}
+document.getElementById("jsonIn").addEventListener("change",ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=e=>{try{const d=JSON.parse(e.target.result);state=Object.assign(DEFAULT_STATE(),d);state.meta=Object.assign(DEFAULT_STATE().meta,d.meta||{});
+    lang=state.meta.lang;past=[];future=[];afterRestore();applyTheme();renderDesign();flashSaved();save();}
+    catch(err){alert("Konnte JSON nicht lesen.");}};r.readAsText(f);ev.target.value="";});
+
+/* =====================================================================
+   ONBOARDING
+   ===================================================================== */
+function renderOnboard(show){
+  const el=document.getElementById("onboard");
+  if(!show){el.innerHTML="";return;}
+  el.innerHTML=`<div class="onb"><h3>Willkommen 👋</h3><p>Du siehst gerade ein ausgefülltes Beispiel. Übernimm es als Gerüst – oder starte mit einer leeren Vorlage.</p>
+    <div class="row"><button class="pri" onclick="startEmpty()">Mit eigenen Daten starten</button><button class="gho" onclick="keepExample()">Beispiel behalten</button></div></div>`;
+}
+function startEmpty(){
+  const s=DEFAULT_STATE();const keepMeta=clone(state.meta);
+  s.basics={firstName:"",lastName:"",jobTitle:"",profile:"",phone:"",email:"",birth:"",marital:"",address:"",place:"",date:"",sign:""};
+  s.photo={src:null,shape:"rounded",zoom:1,posX:50,posY:50};
+  s.sections=[{id:uid(),type:"experience",visible:true,items:[defaultItem("experience")]},
+    {id:uid(),type:"education",visible:true,items:[defaultItem("education")]},
+    {id:uid(),type:"languages",visible:true,items:[defaultItem("languages")]},
+    {id:uid(),type:"skills",visible:true,items:[defaultItem("skills")]}];
+  s.meta=keepMeta;state=s;renderOnboard(false);afterRestore();renderDesign();save();
+}
+function keepExample(){renderOnboard(false);save();}
+
+/* =====================================================================
+   TASTATUR
+   ===================================================================== */
+document.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&!e.shiftKey){e.preventDefault();undo();}
+  else if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==="y"||(e.shiftKey&&e.key.toLowerCase()==="z"))){e.preventDefault();redo();}
+});
+
+/* =====================================================================
+   START
+   ===================================================================== */
+const lvl=document.createElement("datalist");lvl.id="lvlOpts";
+["Muttersprache","Verhandlungssicher","Fließend","Gute Kenntnisse","Grundkenntnisse"].forEach(v=>{const o=document.createElement("option");o.value=v;lvl.appendChild(o);});
+document.body.appendChild(lvl);
+
+const hadSaved=load();
+histBase=clone(state);
+applyTheme();
+document.querySelectorAll("#langSwitch button").forEach(x=>x.classList.toggle("on",x.dataset.l===lang));
+wireStatic();syncStaticInputs();renderSections();renderDesign();renderPhotoEditor();renderProgress();renderHints();renderPreview();
+renderOnboard(!hadSaved);
+updateHistBtns();
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(renderPreview);
+</script>
+</body>
+</html>
